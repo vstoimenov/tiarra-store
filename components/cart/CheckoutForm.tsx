@@ -8,6 +8,7 @@ import { analyticsAllowed, trackCommerce, metaCheckoutContext } from '@/lib/anal
 import { type CartItem, readCart, writeCart, removePurchasedCartItems, CART_UPDATED_EVENT, CART_STORAGE_KEY } from '@/lib/cart'
 import { formatPrice } from '@/lib/format'
 import { PRODUCT_BUMP_LABEL } from '@/lib/catalog/bump-rules'
+import { useStockRevision } from '@/lib/catalog/use-stock-revision'
 import styles from './CheckoutForm.module.css'
 import controls from './CheckoutControls.module.css'
 import { OrdyxDelivery, type DeliverySelection } from './OrdyxDelivery'
@@ -37,6 +38,7 @@ export function CheckoutForm({settings}:{settings:CommerceSettings}) {
   const submissionLock=useRef(false)
   const [error, setError] = useState('')
   const [orderNumber, setOrderNumber] = useState('')
+  const stockRevision=useStockRevision(ready&&!pending&&!orderNumber&&items.length>0)
   const [confirmation,setConfirmation]=useState<Confirmation|null>(null)
   const [promoDraft, setPromoDraft] = useState('')
   const [promoCode, setPromoCode] = useState('')
@@ -95,7 +97,7 @@ export function CheckoutForm({settings}:{settings:CommerceSettings}) {
       if (!controller.signal.aborted) setQuotePending(false)
     })
     return () => controller.abort()
-  }, [courier,deliveryType, items, ready, promoCode,quoteRevision])
+  }, [courier,deliveryType, items, ready, promoCode,quoteRevision,stockRevision])
 
   useEffect(() => {
     if (!ready || items.length === 0) return
@@ -111,7 +113,7 @@ export function CheckoutForm({settings}:{settings:CommerceSettings}) {
       if (!(reason instanceof DOMException && reason.name === 'AbortError')) setBumps([])
     })
     return () => controller.abort()
-  }, [items, ready])
+  }, [items, ready,stockRevision])
 
   function updateItems(next: CartItem[]) {
     cartSignature.current = JSON.stringify(next)

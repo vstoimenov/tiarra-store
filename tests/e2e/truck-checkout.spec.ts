@@ -52,6 +52,20 @@ test('respects reduced motion and opens confirmation without animation delays',a
  await page.getByRole('button',{name:'Купи сега',exact:true}).click()
  await expect(page.locator('#order-confirmation-heading')).toBeVisible({timeout:1500})
 })
+test('rechecks stock in an open checkout without losing contacts or creating an order',async({page})=>{
+ let requests=0
+ await page.clock.install()
+ await page.route('**/api/orders',route=>{requests++;return route.abort()})
+ await setup(page);await contacts(page);await page.getByRole('button',{name:'Избери тестова доставка'}).click()
+ await expect(page.getByRole('button',{name:'Купи сега',exact:true})).toBeEnabled()
+ await page.route('**/api/orders/quote',route=>route.fulfill({status:409,json:{error:'Няма достатъчна наличност за избраното количество.'}}))
+ await page.clock.runFor(30_001)
+ await expect(page.getByText('Няма достатъчна наличност за избраното количество.',{exact:true})).toBeVisible()
+ await expect(page.getByRole('button',{name:'Купи сега',exact:true})).toBeDisabled()
+ await expect(page.locator('[name=customerName]')).toHaveValue('Тестов клиент')
+ await expect(page.locator('[name=email]')).toHaveValue('checkout-test@example.invalid')
+ expect(requests).toBe(0)
+})
 test('requotes changes from another tab and preserves additions made while submitting',async({page})=>{
  await page.emulateMedia({reducedMotion:'reduce'})
  let release:()=>void=()=>{};const accepted=new Promise<void>(resolve=>{release=resolve})
