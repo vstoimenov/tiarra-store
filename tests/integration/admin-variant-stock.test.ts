@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, expect, it, vi } from 'vitest'
+import { NextRequest } from 'next/server'
 import { sql } from '@/lib/db'
 import { getAdminProducts } from '@/lib/admin/products'
 import { getProductBySlug } from '@/lib/catalog/queries'
@@ -19,6 +20,7 @@ vi.mock('@/lib/db', async importOriginal => {
 })
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 import { PATCH, POST } from '@/app/api/admin/products/route'
+import { PATCH as updateInventory } from '@/app/api/admin/inventory/route'
 
 beforeEach(async () => {
   await resetCatalog()
@@ -85,4 +87,13 @@ it.each([-1, 1.5, 100000])('rejects an invalid existing stock quantity: %s', asy
   draft.variants[0].stock = stock
   expect((await PATCH(request('PATCH', draft))).status).toBe(400)
   expect((await getProductBySlug(product.slug))?.variants.map(variant => variant.stock)).toEqual([4, 7])
+})
+it('saves through the inventory API with the restricted production app role', async () => {
+  const { product, draft } = await fixture()
+  const response = await updateInventory(new NextRequest('https://shop.test/api/admin/inventory', {
+    method: 'PATCH', headers: { origin: 'https://shop.test', 'content-type': 'application/json' },
+    body: JSON.stringify({ id: draft.variants[0].id, kind: 'variant', stock: 0, expectedStock: 4 }),
+  }))
+  expect(response.status).toBe(200)
+  expect((await getProductBySlug(product.slug))?.variants.map(variant => variant.stock)).toEqual([0, 7])
 })

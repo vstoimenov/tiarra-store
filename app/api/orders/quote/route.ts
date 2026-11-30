@@ -66,6 +66,7 @@ export async function POST(request: Request) {
   if (rows.length !== requestedKeys.size) {
     return NextResponse.json({ error: 'Продукт от количката вече не е наличен.' }, { status: 409 })
   }
+  if (rows.some(row => row.quantity > 99)) return NextResponse.json({ error: 'Максималното количество е 99 броя от един вид.' }, { status: 400 })
   if (rows.some((row) => row.stock !== null && row.stock < row.quantity)) {
     return NextResponse.json({ error: 'Няма достатъчна наличност за избраното количество.' }, { status: 409 })
   }

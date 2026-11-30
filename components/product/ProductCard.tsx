@@ -33,7 +33,7 @@ export function ProductCard({ card, sizes = DEFAULT_SIZES, priority = false }: P
     <article className={styles.card} data-gender={card.gender}>
       <Link href={`/store/${card.slug}`} className={styles.link}>
         <div className={styles.media}>
-          {oldPrice !== null && <span className={styles.badge}>-{discountPercent(oldPrice, card.price)}%</span>}
+          {!card.inStock ? <span className={styles.badge}>Изчерпан</span> : oldPrice !== null && <span className={styles.badge}>-{discountPercent(oldPrice, card.price)}%</span>}
           {card.imagePath && (
             <img
               src={imageUrl(card.imagePath, 400)}

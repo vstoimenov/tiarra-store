@@ -40,6 +40,10 @@ test('validates, handles errors, blocks duplicate submits and confirms only a sa
  expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)).toBe(false)
  await expect(page.locator('#order-confirmation-heading')).toBeVisible();await expect(page.getByText('№ TEST-123',{exact:true})).toBeVisible()
  expect(requests).toBe(2);expect(await page.evaluate(()=>localStorage.getItem('tiarra-cart-v1'))).toBe('[]')
+ await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+ await page.waitForLoadState('networkidle')
+ await expect(page.locator('#order-confirmation-heading')).toBeVisible()
+ expect(requests).toBe(2)
 })
 test('respects reduced motion and opens confirmation without animation delays',async({page})=>{
  await page.emulateMedia({reducedMotion:'reduce'})

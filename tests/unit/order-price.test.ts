@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-const mocks=vi.hoisted(()=>({query:vi.fn(),begin:vi.fn(),sync:vi.fn(),emails:vi.fn(),push:vi.fn(),metaQueue:vi.fn(),metaSend:vi.fn(),after:vi.fn(),offices:vi.fn()}))
+const mocks=vi.hoisted(()=>({query:vi.fn(),begin:vi.fn(),sync:vi.fn(),emails:vi.fn(),push:vi.fn(),metaQueue:vi.fn(),metaSend:vi.fn(),after:vi.fn(),offices:vi.fn(),path:vi.fn()}))
+vi.mock('next/cache',()=>({revalidatePath:mocks.path}))
 vi.mock('next/server',async importOriginal=>({...await importOriginal<typeof import('next/server')>(),after:mocks.after}))
 vi.mock('@/lib/db',()=>({sql:Object.assign(mocks.query,{json:(v:unknown)=>v,begin:mocks.begin})}))
 vi.mock('@/lib/rate-limit',()=>({checkoutRateLimit:async()=>true}))

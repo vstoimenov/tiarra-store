@@ -31,7 +31,7 @@ function optionLabel(name: string): string {
   return lower.charAt(0).toLocaleUpperCase('bg') + lower.slice(1)
 }
 
-const maxFor = (stock: number | null) => (stock === null ? UNTRACKED_MAX : Math.max(stock, 0))
+const maxFor = (stock: number | null) => (stock === null ? UNTRACKED_MAX : Math.min(UNTRACKED_MAX, Math.max(stock, 0)))
 
 /**
  * Price, the choice of variant, the quantity and the add button. The variant is the page's state
@@ -133,7 +133,7 @@ export function BuyBox({ product, variantId, onVariantChange, onAdd = noop }: Pr
             min={1}
             max={Math.max(max, 1)}
             inputMode="numeric"
-            value={text}
+            value={max > 0 && Number.parseInt(text, 10) > max ? String(max) : text}
             disabled={!state.inStock}
             onChange={(event) => setText(event.target.value)}
             onBlur={() => setText(String(quantity))}

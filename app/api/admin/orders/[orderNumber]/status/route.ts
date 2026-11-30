@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { updateAdminOrderStatus } from '@/lib/admin/order-status'
 import { cancelOrderInOrdyx } from '@/lib/ordyx-sync'
+import { revalidateStockViews } from '@/lib/catalog/revalidate-stock'
 
 const schema = z.object({ status: z.enum(['confirmed', 'sent', 'completed', 'cancelled']) })
 
@@ -13,6 +14,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ o
   if (!parsed.success) return NextResponse.json({ error: 'Invalid status' }, { status: 400 })
   try {
     const result = await updateAdminOrderStatus(orderNumber, parsed.data.status)
+    if (result.stock_released) revalidateStockViews()
     let ordyxWarning = false
     if (result.ordyx_cancel_required) ordyxWarning = !(await cancelOrderInOrdyx(orderNumber))
     return NextResponse.json({ ok: true, ...result, ordyxWarning })

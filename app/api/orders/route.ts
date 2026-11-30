@@ -8,6 +8,7 @@ import { checkoutRateLimit } from '@/lib/rate-limit'
 import { sendOrderEmails } from '@/lib/order-email-queue'
 import { sendAdminOrderPush } from '@/lib/admin/push'
 import { queueMetaPurchase, sendMetaPurchase } from '@/lib/meta-conversions'
+import { revalidateStockViews } from '@/lib/catalog/revalidate-stock'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -72,6 +73,7 @@ export async function POST(request: Request) {
     return created
     })
     const orderNumber=rows[0].order_number
+    if (rows[0].is_new) revalidateStockViews()
     after(async () => {
       const tasks:Promise<unknown>[] = [sendOrderEmails(orderNumber).catch(error=>console.error('Order email queue failed',error))]
       if(rows[0].is_new) tasks.push(sendAdminOrderPush(orderNumber).catch(()=>console.error('Admin push dispatch failed')))

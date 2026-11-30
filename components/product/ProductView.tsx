@@ -22,7 +22,8 @@ interface Props {
  * variant is shared between the two, because choosing a variant swaps the picture too.
  */
 export function ProductView({ product, breadcrumbs, bump = null }: Props) {
-  const [variantId, setVariantId] = useState(() => initialVariantId(product))
+  const [selectedVariantId, setVariantId] = useState(() => initialVariantId(product))
+  const variantId = product.variants.some(variant => variant.id === selectedVariantId) ? selectedVariantId : initialVariantId(product)
   const [added, setAdded] = useState(false)
   const state = resolveVariantState(product, variantId)
 
