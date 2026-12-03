@@ -158,7 +158,7 @@ export function BuyBox({ product, variantId, onVariantChange, onAdd = noop }: Pr
           {state.inStock ? 'Добави в количката' : 'Изчерпан'}
         </button>
       </div>
-      {showDock && <div className={styles.dock}><span><strong>{formatPrice(state.price)}</strong><small>{quantity} бр. · {state.inStock ? 'В наличност' : 'Изчерпан'}</small></span><button type="button" disabled={!state.inStock} onClick={() => {onAdd({ productId: product.id, variantId, quantity });setDockAdded(true)}}>{dockAdded ? 'Добавено ✓' : 'Добави в количката'}</button></div>}
+      {showDock && <div className={styles.dock}><span><strong>{formatPrice(state.price)}</strong><small>Избрано: {quantity} бр. · {state.inStock ? 'В наличност' : 'Изчерпан'}</small></span><button type="button" disabled={!state.inStock} onClick={() => {onAdd({ productId: product.id, variantId, quantity });setDockAdded(true)}}>{dockAdded ? 'Добавено ✓' : 'Добави в количката'}</button></div>}
     </div>
   )
 }
