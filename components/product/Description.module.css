@@ -7,7 +7,7 @@
 }
 
 .prose p {
-  margin: 0 0 8px;
+  margin: 0 0 14px;
 }
 
 /* The shop's editor made a blank line with an empty paragraph: keep the line, drop the margin on top of it. */
