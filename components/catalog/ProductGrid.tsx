@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useCallback, useMemo, useState, type ChangeEvent, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type MouseEvent, type ReactNode } from 'react'
 import { FIRST_ROW_CARDS, ProductCard } from '@/components/product/ProductCard'
 import { brandsOf, filterProducts, type SortKey } from '@/lib/catalog/filter'
 import type { ProductCard as Card } from '@/lib/catalog/types'
@@ -9,13 +9,14 @@ import styles from './ProductGrid.module.css'
 import { UrlQuery } from './UrlQuery'
 import { isDiscounted } from '@/lib/format'
 import { SearchIcon, FilterIcon } from '@/components/layout/icons'
+import { defaultListingState, isSortKey, listingStateUrl, LISTING_PAGE_SIZE, readListingState, sameListingState, type ListingState } from '@/lib/catalog/listing-state'
 
 interface Props {
   /** The page's `<h1>`. */
   title: string
   /** Every card of the page; the search, the filters and the sorting run here, in the browser. */
   cards: Card[]
-  /** Filter by the `?q=` of the address (the header search sends people to `/store?q=…`). */
+  /** Restore search and filters from the address, including after opening a product. */
   readQuery?: boolean
   /** Shown between the heading and the grid (the category links). */
   children?: ReactNode
@@ -28,7 +29,7 @@ const GENDERS: { value: Gender; label: string }[] = [
   { value: 'unisex', label: 'Унисекс' },
 ]
 
-const PAGE_SIZE = 24
+const PAGE_SIZE = LISTING_PAGE_SIZE
 const SIZES = '(min-width: 900px) 374px, 46vw'
 
 const SORTS: { value: SortKey; label: string }[] = [
@@ -37,8 +38,6 @@ const SORTS: { value: SortKey; label: string }[] = [
   { value: 'price-desc', label: 'Цена ↓' },
   { value: 'discount', label: 'Най-голяма отстъпка' },
 ]
-
-const isSortKey = (value: string): value is SortKey => SORTS.some((s) => s.value === value)
 
 function countText(shown: number, total: number): string {
   if (total === 0) return 'Няма резултати'
@@ -50,15 +49,57 @@ function countText(shown: number, total: number): string {
  * A page of products: heading, brand filter, sort, the cards 24 at a time and „Покажи още“.
  * Rendered on the server like the rest of the page, so the first 24 cards are in the HTML.
  */
-export function ProductGrid({ title, cards, readQuery = false, children, initialGender }: Props) {
-  const [onlyDiscounted, setOnlyDiscounted] = useState(false)
-  const [minPrice, setMinPrice] = useState('')
-  const [maxPrice, setMaxPrice] = useState('')
-  const [text, setText] = useState('')
-  const [brand, setBrand] = useState('')
-  const [sort, setSort] = useState<SortKey>('newest')
-  const [visible, setVisible] = useState(PAGE_SIZE)
-  const [gender, setGender] = useState<Gender | undefined>(initialGender)
+export function ProductGrid({ title, cards, readQuery = true, children, initialGender }: Props) {
+  const [state, setState] = useState(() => defaultListingState(initialGender))
+  const { onlyDiscounted, minPrice, maxPrice, text, brand, sort, visible, gender } = state
+  const wrap = useRef<HTMLDivElement>(null)
+  const restoredScroll = useRef<string | null>(null)
+  const savePosition = useCallback(() => {
+    const previous = window.history.state?.tiarraListing
+    const saved = {
+      id: previous?.href === window.location.href && typeof previous.id === 'string' ? previous.id : crypto.randomUUID(),
+      href: window.location.href, y: window.scrollY, filtersOpen: wrap.current?.querySelector('details')?.open ?? false,
+    }
+    // A reload can snapshot history before pagehide. The tab-local copy retains its latest
+    // position; history alone remains a fallback when browser storage is blocked.
+    try { sessionStorage.setItem(`tiarra:listing-position:${saved.id}`, JSON.stringify(saved)) } catch {}
+    window.history.replaceState({ ...window.history.state, tiarraListing: saved }, '')
+  }, [])
+  // A full reload must remember the current position, rather than a previous product visit.
+  useEffect(() => {
+    window.addEventListener('pagehide', savePosition)
+    return () => window.removeEventListener('pagehide', savePosition)
+  }, [savePosition])
+
+  // Next can restore scroll before the URL's expanded results have mounted, clipping the
+  // position to the first 24 cards. Restore once, after the correct listing is on screen.
+  useEffect(() => {
+    let saved = window.history.state?.tiarraListing
+    if (typeof saved?.id === 'string') {
+      try {
+        const latest = JSON.parse(sessionStorage.getItem(`tiarra:listing-position:${saved.id}`) ?? 'null')
+        if (latest?.id === saved.id && latest.href === saved.href) saved = latest
+      } catch {}
+    }
+    if (!saved || saved.href !== window.location.href || typeof saved.y !== 'number' || !Number.isFinite(saved.y) || saved.y < 0) return
+    const key = `${saved.href}:${saved.y}:${saved.filtersOpen}`
+    if (restoredScroll.current === key || !sameListingState(state, readListingState(new URLSearchParams(window.location.search), initialGender))) return
+    const frame = requestAnimationFrame(() => {
+      const filters = wrap.current?.querySelector('details')
+      if (filters) filters.open = saved.filtersOpen === true
+      window.scrollTo({ top: saved.y, behavior: 'instant' })
+      restoredScroll.current = key
+    })
+    return () => cancelAnimationFrame(frame)
+  })
+
+  function rememberPosition(event: MouseEvent<HTMLDivElement>) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !(event.target instanceof Element)) return
+    const link = event.target.closest<HTMLAnchorElement>('article[data-gender] a')
+    if (!link || link.target === '_blank') return
+    savePosition()
+    restoredScroll.current = null
+  }
 
   const brands = useMemo(() => brandsOf(cards), [cards])
   const genders = useMemo(() => GENDERS.filter(option => cards.some(card => card.gender === option.value)), [cards])
@@ -73,56 +114,48 @@ export function ProductGrid({ title, cards, readQuery = false, children, initial
   const filtered = activeCount > 0
   const invalidRange = minPrice !== '' && maxPrice !== '' && Number(minPrice) > Number(maxPrice)
 
-  // A new search or filter starts again from the first 24.
-  const onUrlQuery = useCallback((q: string, nextGender: Gender | undefined) => {
-    setText(q)
-    setGender(nextGender ?? initialGender)
-    setVisible(PAGE_SIZE)
-  }, [initialGender])
+  const onUrlQuery = useCallback((next: ListingState) => {
+    setState(current => sameListingState(current, next) ? current : next)
+  }, [])
+
+  function apply(next: ListingState) {
+    setState(next)
+    // Replace, rather than push: typing must not add a Back step for each letter.
+    const url = listingStateUrl(window.location.href, next)
+    if (url !== window.location.pathname + window.location.search + window.location.hash) {
+      const historyState = { ...window.history.state }
+      delete historyState.tiarraListing
+      window.history.replaceState(historyState, '', url)
+    }
+  }
+
+  // A changed filter starts from the first 24; returning to a saved URL restores its limit.
+  function update(patch: Partial<ListingState>) {
+    apply({ ...state, ...patch, visible: PAGE_SIZE })
+  }
 
   function onBrand(event: ChangeEvent<HTMLSelectElement>) {
-    setBrand(event.target.value)
-    setVisible(PAGE_SIZE)
+    update({ brand: event.target.value })
   }
 
   function onGender(value: string) {
     const next = GENDERS.find(option => option.value === value)?.value
-    setGender(next)
-    setVisible(PAGE_SIZE)
-    const url = new URL(window.location.href)
-    if (next) url.searchParams.set('gender', next)
-    else url.searchParams.delete('gender')
-    if (text) url.searchParams.set('q', text)
-    else url.searchParams.delete('q')
-    window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+    update({ gender: next })
   }
 
   function onSort(event: ChangeEvent<HTMLSelectElement>) {
-    if (isSortKey(event.target.value)) setSort(event.target.value)
-    setVisible(PAGE_SIZE)
+    if (isSortKey(event.target.value)) update({ sort: event.target.value })
   }
 
   function clearFilters() {
-    // The search lives in the address: drop it there too, or a reload would bring it back.
-    const url = new URL(window.location.href)
-    url.searchParams.delete('q')
-    url.searchParams.delete('gender')
-    window.history.replaceState(null, '', url.pathname + url.search + url.hash)
-    setText('')
-    setBrand('')
-    setGender(initialGender)
-    setOnlyDiscounted(false)
-    setMinPrice('')
-    setMaxPrice('')
-    setSort('newest')
-    setVisible(PAGE_SIZE)
+    apply(defaultListingState(initialGender))
   }
 
   return (
-    <div className={styles.wrap}>
+    <div className={styles.wrap} ref={wrap} onClickCapture={rememberPosition}>
       {readQuery && (
         <Suspense fallback={null}>
-          <UrlQuery onChange={onUrlQuery} />
+          <UrlQuery onChange={onUrlQuery} initialGender={initialGender} />
         </Suspense>
       )}
 
@@ -143,8 +176,7 @@ export function ProductGrid({ title, cards, readQuery = false, children, initial
               className={styles.searchInput}
               value={text}
               onChange={(event) => {
-                setText(event.target.value)
-                setVisible(PAGE_SIZE)
+                update({ text: event.target.value })
               }}
               placeholder="Търси продукт..."
               autoComplete="off"
@@ -189,13 +221,13 @@ export function ProductGrid({ title, cards, readQuery = false, children, initial
           <fieldset className={styles.filterGroup}>
             <legend>Ценови диапазон</legend>
             <div className={styles.priceRange}>
-              <label>От (€)<input type="number" min="0" step="0.01" inputMode="decimal" value={minPrice} onChange={e => {setMinPrice(e.target.value);setVisible(PAGE_SIZE)}} placeholder="0" aria-invalid={invalidRange || undefined} aria-describedby={invalidRange ? 'price-range-error' : undefined} /></label>
+              <label>От (€)<input type="number" min="0" step="0.01" inputMode="decimal" value={minPrice} onChange={e => update({ minPrice: e.target.value })} placeholder="0" aria-invalid={invalidRange || undefined} aria-describedby={invalidRange ? 'price-range-error' : undefined} /></label>
               <span aria-hidden="true">—</span>
-              <label>До (€)<input type="number" min="0" step="0.01" inputMode="decimal" value={maxPrice} onChange={e => {setMaxPrice(e.target.value);setVisible(PAGE_SIZE)}} placeholder="Без лимит" aria-invalid={invalidRange || undefined} aria-describedby={invalidRange ? 'price-range-error' : undefined} /></label>
+              <label>До (€)<input type="number" min="0" step="0.01" inputMode="decimal" value={maxPrice} onChange={e => update({ maxPrice: e.target.value })} placeholder="Без лимит" aria-invalid={invalidRange || undefined} aria-describedby={invalidRange ? 'price-range-error' : undefined} /></label>
             </div>
             {invalidRange && <p id="price-range-error" className={styles.rangeError} role="status">Цената „От“ трябва да е по-ниска или равна на „До“.</p>}
           </fieldset>
-          {hasDiscounts && <label className={styles.promotionFilter}><input type="checkbox" checked={onlyDiscounted} onChange={e => {setOnlyDiscounted(e.target.checked);setVisible(PAGE_SIZE)}} /><span>Само промоции<small>Продукти с намалена цена</small></span></label>}
+          {hasDiscounts && <label className={styles.promotionFilter}><input type="checkbox" checked={onlyDiscounted} onChange={e => update({ onlyDiscounted: e.target.checked })} /><span>Само промоции<small>Продукти с намалена цена</small></span></label>}
         </div>
       </details>
       {filtered && <p className={styles.activeFilters}>Активни: {[text && `Търсене: ${text}`, brand, GENDERS.find(option => option.value === gender)?.label, onlyDiscounted && 'Промоции', minPrice && `От ${minPrice} €`, maxPrice && `До ${maxPrice} €`].filter(Boolean).join(' · ')} <button type="button" onClick={clearFilters}>Изчисти</button></p>}
@@ -221,7 +253,7 @@ export function ProductGrid({ title, cards, readQuery = false, children, initial
           </ul>
           {shown.length < matching.length && (
             <p className={styles.more}>
-              <button type="button" className={styles.button} onClick={() => setVisible((n) => n + PAGE_SIZE)}>
+              <button type="button" className={styles.button} onClick={() => apply({ ...state, visible: visible + PAGE_SIZE })}>
                 Покажи още
               </button>
             </p>
