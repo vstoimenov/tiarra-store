@@ -15,6 +15,19 @@ export function searchText(value: string) {
     .replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 }
 
+/** Bare numbers can also be volumes; a brand or number marker makes the intent explicit. */
+export function perfumeNumberQuery(value: string) {
+  const text = searchText(value.replace(/[№#]/g, ' номер '))
+  const match = /^(?:(?:olfazeta(?: by)? )?(?:chogan|olfazeta|parfyum) ?)?(?:(?:nomer|no|n) ?)?(\d{1,3})$/.exec(text)
+  return match ? { number: Number(match[1]), explicit: !/^\d+$/.test(text) } : null
+}
+
+export function matchesPerfumeNumber(card: ProductCard, number: number) {
+  if (!card.categorySlugs.includes('parfimes')) return false
+  const match = /\bchogan[\s–—-]*(?:№\s*)?(\d{1,3})\b/i.exec(card.title)
+  return match !== null && Number(match[1]) === number
+}
+
 const genders = { female: 'дамски дамска жени', male: 'мъжки мъжка мъже', unisex: 'унисекс' }
 
 const index = new WeakMap<ProductCard, { title: string; details: string }>()

@@ -1,4 +1,4 @@
-import { matchScore, searchText } from './search'
+import { matchesPerfumeNumber, matchScore, perfumeNumberQuery, searchText } from './search'
 import { isDiscounted } from '@/lib/format'
 import type { ProductCard } from './types'
 
@@ -41,12 +41,21 @@ export function filterProducts(cards: ProductCard[], q: ListingQuery): ProductCa
   const term = q.text?.trim().toLowerCase() ?? ''
   const words = searchText(term).split(/\s+/).filter(Boolean)
 
+  const numberQuery = perfumeNumberQuery(term)
+  const exactNumbers = new Set<ProductCard>()
   const matching = cards.filter((card) => {
     if (q.gender && card.gender !== q.gender && card.gender !== 'unisex') return false
     if (q.brand && card.brand !== q.brand) return false
     if (q.minPrice !== undefined && card.price < q.minPrice) return false
     if (q.maxPrice !== undefined && card.price > q.maxPrice) return false
     if (q.onlyDiscounted && !isDiscounted(card.price, card.compareAtPrice)) return false
+    if (numberQuery) {
+      if (matchesPerfumeNumber(card, numberQuery.number)) {
+        exactNumbers.add(card)
+        return true
+      }
+      if (numberQuery.explicit) return false
+    }
     if (words.length === 0) return true
     if (term.length === 1) return [card.title, card.brand, card.searchTerms].some(field => field?.toLowerCase().includes(term))
     const score = matchScore(card, words)
@@ -54,6 +63,7 @@ export function filterProducts(cards: ProductCard[], q: ListingQuery): ProductCa
     return score > 0
   })
 
+  if (exactNumbers.size) return [...exactNumbers].sort(orders[q.sort ?? 'newest'])
   const order = orders[q.sort ?? 'newest']
   return matching.sort((a, b) => ((!q.sort && words.length) ? (scores.get(b) ?? 0) - (scores.get(a) ?? 0) : 0) || order(a, b))
 }

@@ -173,3 +173,14 @@ it('finds alternate scripts, joined brand names and details without mixing produ
   expect(filterProducts([cream, scent], { text: 'нишман парфюм bergamot M3' })).toEqual([scent])
   expect(filterProducts([cream, scent], { text: 'йодейма бергамот' })).toEqual([])
 })
+
+it('matches a perfume number independently of padding, volume and concentration', () => {
+  const gold = card('gold', {title:'OLFazeta by CHOGAN 007 — PURE GOLD', categorySlugs:['parfimes']})
+  const other = card('other', {title:'OLFazeta by CHOGAN 107 — 70 ml 30%', categorySlugs:['parfimes']})
+  const cream = card('cream', {title:'Крем 7 мл'})
+  for (const text of ['7','007','№7','#007','номер 7','Chogan 7','Шоган №007']) {
+    expect(filterProducts([other, cream, gold], {text})).toEqual([gold])
+  }
+  expect(filterProducts([other], {text:'№30'})).toEqual([])
+  expect(filterProducts([cream], {text:'7 мл'})).toEqual([cream])
+})
