@@ -123,9 +123,9 @@ export function ProductGrid({ title, cards, readQuery = true, children, initialG
     // Replace, rather than push: typing must not add a Back step for each letter.
     const url = listingStateUrl(window.location.href, next)
     if (url !== window.location.pathname + window.location.search + window.location.hash) {
-      const historyState = { ...window.history.state }
-      delete historyState.tiarraListing
-      window.history.replaceState(historyState, '', url)
+      // Next copies its own router fields. Passing them back marks this as an internal
+      // write, leaving the router on the old URL when live stock triggers a refresh.
+      window.history.replaceState(null, '', url)
     }
   }
 

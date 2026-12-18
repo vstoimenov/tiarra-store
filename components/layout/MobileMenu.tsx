@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Navigation } from '@/lib/site/schema'
 import { BurgerIcon, CloseIcon } from './icons'
 import styles from './MobileMenu.module.css'
@@ -14,6 +14,7 @@ const DESKTOP_QUERY = '(min-width: 1180px)'
 export function MobileMenu({ menu }: { menu: Navigation['menu'] }) {
   const [open, setOpen] = useState(false)
   const [expanded, setExpanded] = useState<string | null>(null)
+  const restoreSearch = useCallback(() => setOpen(true), [])
   const burger = useRef<HTMLButtonElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
 
@@ -91,7 +92,7 @@ export function MobileMenu({ menu }: { menu: Navigation['menu'] }) {
               })}
             </ul>
           </nav>
-          <SearchForm large />
+          <SearchForm large onLeave={() => setOpen(false)} onRestore={restoreSearch} />
         </div>
         <button ref={closeButton} type="button" className={styles.close} aria-label="Затвори менюто" onClick={() => setOpen(false)}>
           <CloseIcon width="20" height="20" />

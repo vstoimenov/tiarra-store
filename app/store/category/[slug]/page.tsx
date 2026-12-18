@@ -40,7 +40,7 @@ export default async function CategoryPage({ params }: { params: Promise<{ slug:
   const category = await getCategoryBySlug(slug)
   if (!category) notFound()
 
-  const [cards, categories] = await Promise.all([getProductCards({ categorySlug: slug }), getCategories()])
+  const [cards, categories] = await Promise.all([getProductCards({ categorySlug: slug, searchable: true }), getCategories()])
   return (
     <ProductGrid title={category.name} cards={cards} readQuery>
       <CategoryNav categories={categories} current={slug} />

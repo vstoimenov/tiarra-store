@@ -47,6 +47,7 @@ export interface ProductCard {
   compareAtPrice: number | null
   hasVariants: boolean
   inStock: boolean
+  searchTerms?: string
   categorySlugs: string[]
   createdAt: string
 }

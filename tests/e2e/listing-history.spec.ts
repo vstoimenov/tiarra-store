@@ -24,6 +24,13 @@ for (const width of [390, 1280]) {
       await expect(cards.first()).toBeVisible()
       const titles = await cards.getByRole('heading').allTextContents()
       const listingUrl = page.url()
+      // A stock refresh runs while the customer is still choosing a product.
+      const refresh = page.waitForResponse(response => response.request().headers().rsc === '1' && response.url().includes('_rsc='))
+      await page.evaluate(() => window.dispatchEvent(new Event('tiarra-stock-changed')))
+      const refreshed = new URL((await refresh).url())
+      expect(refreshed.searchParams.get('brand')).toBe(brand)
+      expect(refreshed.searchParams.get('q')).toBe(brand)
+      await expect(page).toHaveURL(listingUrl)
       await cards.first().getByRole('link').click()
       await page.waitForURL(/\/store\/(?!category)/)
       await page.goBack()
@@ -105,3 +112,24 @@ test('Back and Forward retain the listing when tab storage is blocked', async ({
     }
   }
 })
+
+for (const width of [390, 1280]) {
+  test(`Back reopens the header suggestions at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/store')
+    const consent = page.getByRole('button', { name: 'Само необходими', exact: true })
+    if (await consent.isVisible()) await consent.click()
+    const brand = await page.getByRole('combobox', { name: 'Марка', exact: true }).locator('option').nth(1).getAttribute('value')
+    if (width < 1180) await page.getByRole('button', { name: 'Меню', exact: true }).click()
+    const form = page.getByRole('banner').getByRole('search')
+    await form.getByRole('searchbox').fill(brand!)
+    const first = form.getByRole('link').first()
+    await expect(first).toHaveAttribute('href', /^\/store\//)
+    const href = await first.getAttribute('href')
+    await first.click()
+    await expect(page).toHaveURL(url => url.pathname === href)
+    await page.goBack()
+    await expect(form.getByRole('searchbox')).toHaveValue(brand!)
+    await expect(form.getByRole('link').first()).toHaveAttribute('href', href!)
+  })
+}

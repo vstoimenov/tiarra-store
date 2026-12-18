@@ -165,3 +165,11 @@ describe('shopping filters', () => {
     expect(slugs(filterProducts(products, { gender: 'unisex' }))).toEqual(['both'])
   })
 })
+
+it('finds alternate scripts, joined brand names and details without mixing products', () => {
+  const cream = card('cream', { title: 'Yodeyma Care', searchTerms: 'Грижа за лице Мицеларна вода' })
+  const scent = card('scent', { title: 'NISH MAN', searchTerms: 'Парфюми Бергамот M3', categorySlugs: ['parfimes'] })
+  expect(filterProducts([cream, scent], { text: 'йодейма лице' })).toEqual([cream])
+  expect(filterProducts([cream, scent], { text: 'нишман парфюм bergamot M3' })).toEqual([scent])
+  expect(filterProducts([cream, scent], { text: 'йодейма бергамот' })).toEqual([])
+})

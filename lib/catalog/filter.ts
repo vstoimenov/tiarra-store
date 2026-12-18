@@ -1,3 +1,4 @@
+import { matchScore, searchText } from './search'
 import { isDiscounted } from '@/lib/format'
 import type { ProductCard } from './types'
 
@@ -15,9 +16,6 @@ export interface ListingQuery {
   maxPrice?: number
   onlyDiscounted?: boolean
 }
-
-// `bg` keeps Cyrillic (and Latin) case folding right whatever the browser's own language is.
-const fold = (s: string) => s.toLocaleLowerCase('bg')
 
 /** The saving as a share of the old price, or -1 when the card has no real discount. */
 function savedShare(card: ProductCard): number {
@@ -39,7 +37,9 @@ const orders: Record<SortKey, (a: ProductCard, b: ProductCard) => number> = {
  * title or the brand (case-insensitive); the input array is left as it is.
  */
 export function filterProducts(cards: ProductCard[], q: ListingQuery): ProductCard[] {
-  const words = fold(q.text ?? '').split(/\s+/).filter(Boolean)
+  const scores = new Map<ProductCard, number>()
+  const term = q.text?.trim().toLowerCase() ?? ''
+  const words = searchText(term).split(/\s+/).filter(Boolean)
 
   const matching = cards.filter((card) => {
     if (q.gender && card.gender !== q.gender && card.gender !== 'unisex') return false
@@ -48,11 +48,14 @@ export function filterProducts(cards: ProductCard[], q: ListingQuery): ProductCa
     if (q.maxPrice !== undefined && card.price > q.maxPrice) return false
     if (q.onlyDiscounted && !isDiscounted(card.price, card.compareAtPrice)) return false
     if (words.length === 0) return true
-    const haystack = fold(`${card.title} ${card.brand ?? ''}`)
-    return words.every((word) => haystack.includes(word))
+    if (term.length === 1) return [card.title, card.brand, card.searchTerms].some(field => field?.toLowerCase().includes(term))
+    const score = matchScore(card, words)
+    scores.set(card, score)
+    return score > 0
   })
 
-  return matching.sort(orders[q.sort ?? 'newest'])
+  const order = orders[q.sort ?? 'newest']
+  return matching.sort((a, b) => ((!q.sort && words.length) ? (scores.get(b) ?? 0) - (scores.get(a) ?? 0) : 0) || order(a, b))
 }
 
 /** The distinct brands of the cards, sorted, for the brand filter. */

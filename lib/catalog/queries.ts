@@ -1,3 +1,4 @@
+import { splitProductDescription } from './split-description'
 import { sql } from '@/lib/db'
 import { isAvailable } from './stock'
 import { extractDescriptionNotes, isProductSpecificDescription } from './description-fragrance'
@@ -105,7 +106,7 @@ export async function getCategoryBySlug(slug: string): Promise<Category | null> 
 }
 
 export async function getProductCards(
-  opts: { categorySlug?: string; onSale?: boolean; availableVariantPrice?: boolean } = {},
+  opts: { categorySlug?: string; onSale?: boolean; availableVariantPrice?: boolean; searchable?: boolean } = {},
 ): Promise<ProductCard[]> {
   const inCategory = opts.categorySlug
     ? sql`and exists (
@@ -120,12 +121,27 @@ export async function getProductCards(
     where v.product_id=p.id and (v.stock is null or v.stock>0) order by v.price,v.position,v.id limit 1
   ) available_variant on true`:sql``
   const availableColumns=opts.availableVariantPrice?sql`,available_variant.price as available_price,available_variant.compare_at_price as available_compare_at_price`:sql``
-  const rows = await sql<(CardRow & {available_price?:number|null;available_compare_at_price?:number|null})[]>`
-    select ${cardColumns}${availableColumns}
+  const searchColumns = opts.searchable ? sql`, concat_ws(' ',
+    (select string_agg(c.name, ' ') from store.product_categories pc join store.categories c on c.id=pc.category_id where pc.product_id=p.id),
+    (select string_agg(concat_ws(' ',v.name,v.sku),' ') from store.variants v where v.product_id=p.id),
+    p.perfume->>'top', p.perfume->>'heart', p.perfume->>'base', p.perfume->>'aroma', p.perfume->>'volume'
+  ) as search_terms, p.description_html as search_description` : sql``
+  const rows = await sql<(CardRow & {search_terms?:string;search_description?:string;available_price?:number|null;available_compare_at_price?:number|null})[]>`
+    select ${cardColumns}${availableColumns}${searchColumns}
     ${cardJoins} ${availableJoin}
     where not p.is_hidden ${inCategory} ${onSale}
     ${newestFirst}`
-  return rows.map(row=>toCard(opts.availableVariantPrice&&row.variant_stocks!==null&&row.available_price!=null?{...row,price:row.available_price,compare_at_price:row.available_compare_at_price??null}:row))
+  return rows.map(row => {
+    const card = toCard(opts.availableVariantPrice && row.variant_stocks !== null && row.available_price != null
+      ? { ...row, price: row.available_price, compare_at_price: row.available_compare_at_price ?? null }
+      : row)
+    if (opts.searchable) {
+      const description = splitProductDescription(row.search_description ?? '', row.title).replace(/<[^>]*>|&nbsp;/gi, ' ')
+      const words = (row.search_terms + ' ' + description).toLowerCase().split(/\s+/)
+      card.searchTerms = [...new Set(words)].join(' ')
+    }
+    return card
+  })
 }
 
 /** Visible perfume-category products and their structured notes for the fragrance finder. */

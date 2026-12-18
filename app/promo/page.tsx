@@ -10,7 +10,7 @@ export const metadata = pageMetadata({
 
 export default async function PromoPage() {
   // Only cards whose old price is above the price, so every card shows its old price and -N%.
-  const cards = await getProductCards({ onSale: true })
+  const cards = await getProductCards({ onSale: true, searchable: true })
 
   return <ProductGrid title="Промоции за месеца" cards={cards} />
 }
